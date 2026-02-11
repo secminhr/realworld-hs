@@ -1,0 +1,20 @@
+:set prompt "\ESC[32mλ> \ESC[m"
+:set prompt-cont "\ESC[32mλ| \ESC[m"
+
+:seti -XFlexibleContexts
+:seti -XFlexibleInstances
+:seti -XOverloadedStrings
+:seti -XGADTSyntax
+:seti -XGeneralizedNewtypeDeriving
+:seti -XInstanceSigs
+:seti -XLambdaCase
+:seti -XPartialTypeSignatures
+:seti -XScopedTypeVariables
+:seti -XPolyKinds
+:seti -XDataKinds
+:seti -XTypeApplications
+:seti -XTypeApplications
+
+:def hlint const . return $ ":! hlint \"src\""
+:def hoogle \s -> return $ ":! hoogle --count=15 \"" ++ s ++ "\""
+:def package \ m -> return $ ":! ghc-pkg --simple-output find-module " ++ m
