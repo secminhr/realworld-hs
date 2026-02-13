@@ -26,6 +26,9 @@ source-repository head
 library
   exposed-modules:
       Lib
+      PersistentStorage
+      Storage
+      User
   other-modules:
       Paths_realworld_hs
   autogen-modules:
@@ -34,7 +37,17 @@ library
       src
   ghc-options: -Wall -Wcompat -Widentities -Wincomplete-record-updates -Wincomplete-uni-patterns -Wmissing-export-lists -Wmissing-home-modules -Wpartial-fields -Wredundant-constraints
   build-depends:
-      base >=4.7 && <5
+      QuickCheck
+    , base >=4.7 && <5
+    , conduit
+    , hspec
+    , monad-logger
+    , mtl
+    , persistent
+    , persistent-sqlite
+    , persistent-template
+    , servant
+    , text
   default-language: Haskell2010
 
 executable realworld-hs-exe
@@ -47,14 +60,25 @@ executable realworld-hs-exe
       app
   ghc-options: -Wall -Wcompat -Widentities -Wincomplete-record-updates -Wincomplete-uni-patterns -Wmissing-export-lists -Wmissing-home-modules -Wpartial-fields -Wredundant-constraints -threaded -rtsopts -with-rtsopts=-N
   build-depends:
-      base >=4.7 && <5
+      QuickCheck
+    , base >=4.7 && <5
+    , conduit
+    , hspec
+    , monad-logger
+    , mtl
+    , persistent
+    , persistent-sqlite
+    , persistent-template
     , realworld-hs
+    , servant
+    , text
   default-language: Haskell2010
 
 test-suite realworld-hs-test
   type: exitcode-stdio-1.0
   main-is: Spec.hs
   other-modules:
+      StorageSpec
       Paths_realworld_hs
   autogen-modules:
       Paths_realworld_hs
@@ -62,6 +86,16 @@ test-suite realworld-hs-test
       test
   ghc-options: -Wall -Wcompat -Widentities -Wincomplete-record-updates -Wincomplete-uni-patterns -Wmissing-export-lists -Wmissing-home-modules -Wpartial-fields -Wredundant-constraints -threaded -rtsopts -with-rtsopts=-N
   build-depends:
-      base >=4.7 && <5
+      QuickCheck
+    , base >=4.7 && <5
+    , conduit
+    , hspec
+    , monad-logger
+    , mtl
+    , persistent
+    , persistent-sqlite
+    , persistent-template
     , realworld-hs
+    , servant
+    , text
   default-language: Haskell2010
