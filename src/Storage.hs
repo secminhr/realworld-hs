@@ -1,8 +1,8 @@
 module Storage where 
 
 import User
-import Control.Monad.State (State, modify, MonadState (get), gets)
-import Data.List (insert, find)
+import Control.Monad.State (State, modify, gets)
+import Data.List (find)
 import Data.Maybe (isJust)
 
 newtype Password = Password String 
