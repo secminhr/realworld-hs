@@ -27,6 +27,7 @@ import Control.Monad.Logger.CallStack (NoLoggingT)
 import Conduit (ResourceT)
 
 newtype Persistent a = Persistent (ReaderT SqlBackend (NoLoggingT (ResourceT IO)) a)
+    deriving (Functor, Applicative, Monad)
 
 share [mkPersist sqlSettings, mkMigrate "migrateAll"] [persistLowerCase|
 PersistentUser

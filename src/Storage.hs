@@ -1,3 +1,5 @@
+{-# LANGUAGE GeneralizedNewtypeDeriving #-}
+
 module Storage where 
 
 import User
@@ -9,11 +11,13 @@ newtype Password = Password String
 
 data RegistrationError = UserExists
 
-class Storage m where 
+class Monad m => Storage m where 
     addUser :: Username -> Email -> Password -> m (Either RegistrationError User)
     userExists :: Username -> m Bool
 
 newtype InMem a = InMem (State [(User, String)] a)
+    deriving (Functor, Applicative, Monad)
+
 instance Storage InMem where 
     addUser username email password = InMem $ do 
         let InMem state = userExists username

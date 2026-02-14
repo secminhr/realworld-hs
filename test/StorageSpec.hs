@@ -1,20 +1,20 @@
 {-# LANGUAGE ImpredicativeTypes, LambdaCase, OverloadedStrings #-}
 
-module StorageSpec where 
-import Test.Hspec (Spec, describe, runIO)
+module StorageSpec (spec) where 
+import Test.Hspec (Spec, describe, runIO, HasCallStack)
 
 import Storage
-import User (User, Username(Username), Email (Email))
+import User (Username(Username), Email (Email))
 import Data.Either (isRight)
 import Test.QuickCheck.Monadic (monadicIO, assert, run, pre)
-import Test.QuickCheck (Property, Positive (Positive))
+import Test.QuickCheck (Property, Positive (Positive), Testable)
 import Test.Hspec.QuickCheck (prop)
 import Control.Monad.State (MonadState (put), runState)
-import Data.IORef (IORef, readIORef, writeIORef, newIORef)
+import Data.IORef (readIORef, writeIORef, newIORef)
 import Control.Applicative (Alternative(empty))
 import Control.Monad (replicateM)
 import PersistentStorage (Persistent (Persistent), migrateAll, PersistentUser)
-import Database.Persist.Sqlite (runMigration, SqlBackend, runSqlPersistM, wrapConnection, PersistQueryWrite (deleteWhere), Filter)
+import Database.Persist.Sqlite (runMigration, runSqlPersistM, wrapConnection, PersistQueryWrite (deleteWhere), Filter)
 import Database.Sqlite (open)
 
 type IOAdapter m = (forall a. m a -> IO a, m ())
@@ -42,44 +42,43 @@ subsequentRegisterShouldFailAfterFirstTime (ioRunner, reset) username (Positive 
                     Left UserExists -> True 
                     _ -> False) results
 
-    
 spec :: Spec
 spec = do
     describe "User exists after register successful" $ do 
-        ref <- runIO $ newIORef empty
-        prop "works in InMem" $ 
-            userExistsAfterRegisterSuccessful (inMemTransform ref, resetMem)
+        inMemProp "works in InMem"
+            userExistsAfterRegisterSuccessful
 
-        conn <- runIO $ open ":memory:"
-        backend <- runIO $ wrapConnection conn (\_ _ _ _ -> return ())
-        prop "works in Persistent" $
-            userExistsAfterRegisterSuccessful (persistentTransform backend, resetPersistent)
+        tempPersistentProp "works in Persistent"
+            userExistsAfterRegisterSuccessful
 
-    describe "Registration failed if user already exists" $ do 
-        ref <- runIO $ newIORef empty
-        prop "works in InMem" $ 
-            subsequentRegisterShouldFailAfterFirstTime (inMemTransform ref, resetMem)
+    describe "Registration" $ do 
+        describe "failed if user already exists" $ do 
+            inMemProp "works in InMem"
+                subsequentRegisterShouldFailAfterFirstTime
 
-        conn <- runIO $ open ":memory:"
-        backend <- runIO $ wrapConnection conn (\_ _ _ _ -> return ())
-        prop "works in Persistent" $
-            subsequentRegisterShouldFailAfterFirstTime (persistentTransform backend, resetPersistent)
+            tempPersistentProp "works in Persistent"
+                subsequentRegisterShouldFailAfterFirstTime
 
-inMemTransform :: IORef [(User, String)] -> InMem a -> IO a 
-inMemTransform ioref (InMem s) = do 
-    current <- readIORef ioref
-    let (ret, next) = runState s current
-    writeIORef ioref next 
-    return ret
 
-resetMem :: InMem ()
-resetMem = InMem (put [])
+inMemProp :: (HasCallStack, Testable prop) => String -> (IOAdapter InMem -> prop) -> Spec
+inMemProp name p = do 
+    ref <- runIO $ newIORef empty
+    prop name $ p (inMemTransform ref, resetMem)
+    where 
+        inMemTransform ioref (InMem s) = do 
+            current <- readIORef ioref
+            let (ret, next) = runState s current
+            writeIORef ioref next 
+            return ret
+        resetMem = InMem (put [])
 
-persistentTransform :: SqlBackend -> Persistent a -> IO a 
-persistentTransform backend (Persistent action) = do 
-    runSqlPersistM action backend
-
-resetPersistent :: Persistent ()
-resetPersistent = Persistent $ do
-    runMigration migrateAll
-    deleteWhere ([] :: [Filter PersistentUser])
+tempPersistentProp :: (HasCallStack, Testable prop) => String -> (IOAdapter Persistent -> prop) -> Spec
+tempPersistentProp name p = do 
+    conn <- runIO $ open ":memory:"
+    backend <- runIO $ wrapConnection conn (\_ _ _ _ -> return ())
+    prop name $ p (persistentTransform backend, resetPersistent)
+    where 
+        persistentTransform backend (Persistent action) = runSqlPersistM action backend
+        resetPersistent = Persistent $ do
+            runMigration migrateAll
+            deleteWhere ([] :: [Filter PersistentUser])
