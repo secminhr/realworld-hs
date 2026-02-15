@@ -15,9 +15,9 @@
 
 module PersistentStorage where 
     
-import Database.Persist (PersistUniqueWrite (insertUnique_), PersistUniqueRead (getBy))
+import Database.Persist (PersistUniqueWrite (insertUnique_), PersistUniqueRead (getBy, existsBy), insertUniqueEntity, insertBy, Entity (Entity))
 import Control.Monad.Reader (ReaderT)
-import Storage (Storage (addUser, userExists), RegistrationError (UserExists))
+import Storage (Storage (addUser, userExists), RegistrationError (UserExists, EmailTaken))
 import Database.Persist.Sql (SqlBackend)
 import Database.Persist.TH (share, mkPersist, sqlSettings, mkMigrate, persistLowerCase)
 import Data.Text (Text, pack)
@@ -31,15 +31,19 @@ newtype Persistent a = Persistent (ReaderT SqlBackend (NoLoggingT (ResourceT IO)
 
 share [mkPersist sqlSettings, mkMigrate "migrateAll"] [persistLowerCase|
 PersistentUser
-    username Text
-    PersistentUsername username 
+    persistentUsername Text
+    persistentEmail Text
+    UniqueUsername persistentUsername 
+    UniqueEmail persistentEmail
 |]
 
 instance Storage Persistent where 
-    addUser username@(U.Username name) email password = Persistent $ do 
-        entity <- insertUnique_ (PersistentUser (pack name))
+    addUser username@(U.Username name) email@(U.Email mail) password = Persistent $ do 
+        entity <- insertBy (PersistentUser (pack name) (pack mail))
         case entity of 
-            Nothing -> return $ Left UserExists
-            Just _ -> return $ Right $ U.User email username "" Nothing
+            Left (Entity _ (PersistentUser conflictUsername conflictEmail)) -> 
+                if conflictUsername == pack name then return $ Left UserExists
+                else return $ Left EmailTaken
+            Right _ -> return $ Right $ U.User email username "" Nothing
 
-    userExists (U.Username name) = Persistent $ isJust <$> getBy (PersistentUsername (pack name))
+    userExists (U.Username name) = Persistent $ existsBy (UniqueUsername (pack name))

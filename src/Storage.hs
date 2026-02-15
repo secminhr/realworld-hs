@@ -1,15 +1,19 @@
 {-# LANGUAGE GeneralizedNewtypeDeriving #-}
 
-module Storage where 
+module Storage
+    (Password(Password), 
+    RegistrationError(UserExists, EmailTaken), 
+    Storage(addUser, userExists),
+    InMem(InMem)) where 
 
 import User
-import Control.Monad.State (State, modify, gets)
+import Control.Monad.State (State, modify, gets, MonadState (get))
 import Data.List (find)
 import Data.Maybe (isJust)
 
 newtype Password = Password String 
 
-data RegistrationError = UserExists
+data RegistrationError = UserExists | EmailTaken
 
 class Monad m => Storage m where 
     addUser :: Username -> Email -> Password -> m (Either RegistrationError User)
@@ -22,7 +26,10 @@ instance Storage InMem where
     addUser username email password = InMem $ do 
         let InMem state = userExists username
         exists <- state
+        currentState <- get
+
         if exists then return $ Left UserExists
+        else if emailTaken email currentState then return $ Left EmailTaken
         else do 
             let user = User email username "" Nothing
             modify ((user, "") :)
@@ -30,3 +37,7 @@ instance Storage InMem where
 
     userExists usernameTarget = InMem $ gets $ 
         isJust . find ((== usernameTarget) . username . fst)
+
+emailTaken :: Email -> [(User, String)] -> Bool
+emailTaken emailTarget list = 
+    isJust $ find (\(u, _) -> email u == emailTarget) list

@@ -7,14 +7,14 @@ import Storage
 import User (Username(Username), Email (Email), User (User))
 import Data.Either (isRight)
 import Test.QuickCheck.Monadic (monadicIO, assert, run, pre)
-import Test.QuickCheck (Property, Positive (Positive), Testable)
+import Test.QuickCheck (Property, Positive (Positive), Testable, generate, Arbitrary (arbitrary), PrintableString (getPrintableString), Gen, suchThat)
 import Test.Hspec.QuickCheck (prop)
 import Control.Monad.State (MonadState (put), runState)
 import Data.IORef (readIORef, writeIORef, newIORef)
 import Control.Applicative (Alternative(empty))
 import Control.Monad (replicateM)
 import PersistentStorage (Persistent (Persistent), migrateAll, PersistentUser)
-import Database.Persist.Sqlite (runMigration, runSqlPersistM, wrapConnection, PersistQueryWrite (deleteWhere), Filter, runMigrationQuiet)
+import Database.Persist.Sqlite (runSqlPersistM, wrapConnection, PersistQueryWrite (deleteWhere), Filter, runMigrationQuiet)
 import Database.Sqlite (open)
 import Data.Maybe (isNothing)
 
@@ -31,16 +31,40 @@ userExistsAfterRegisterSuccessful (ioRunner, reset) username = let runner = run 
     exists <- runner $ userExists (Username username)
     assert exists
 
-subsequentRegisterShouldFailAfterFirstTime :: (Storage m) => IOAdapter m -> String -> Positive Int -> Property 
-subsequentRegisterShouldFailAfterFirstTime (ioRunner, reset) username (Positive n) = let runner = run . ioRunner in monadicIO $ do 
+usernameUniqueness :: (Storage m) => IOAdapter m -> String -> Positive Int -> Property
+usernameUniqueness (ioRunner, reset) username (Positive n) = let runner = run . ioRunner in monadicIO $ do
     runner reset 
 
-    _ <- runner $ addUser (Username username) (Email "") (Password "")
+    let fixedUsername = Username username
+    let randomEmail = arbitrary :: Gen PrintableString
+    mail0 <- run $ generate randomEmail
+    _ <- runner $ addUser fixedUsername (Email $ getPrintableString mail0) (Password "")
     -- after first register, doesn't matter the result, the following register should fail
 
-    results <- replicateM n (runner $ addUser (Username username) (Email "") (Password ""))
+    results <- replicateM n $ do 
+        email <- run $ generate $ randomEmail `suchThat` (/= mail0)
+        runner $ addUser fixedUsername (Email $ getPrintableString email) (Password "")
+
     assert $ all (\case
-                    Left UserExists -> True 
+                    Left UserExists -> True
+                    _ -> False) results
+
+emailUniqueness :: (Storage m) => IOAdapter m -> String -> Positive Int -> Property
+emailUniqueness (ioRunner, reset) email (Positive n) = let runner = run . ioRunner in monadicIO $ do
+    runner reset 
+
+    let fixedEmail = Email email
+    let randomUsername = arbitrary :: Gen PrintableString
+    username0 <- run $ generate randomUsername
+    _ <- runner $ addUser (Username $ getPrintableString username0) fixedEmail (Password "")
+    -- after first register, doesn't matter the result, the following register should fail
+
+    results <- replicateM n $ do 
+        username <- run $ generate $ randomUsername `suchThat` (/= username0)
+        runner $ addUser (Username $ getPrintableString username) fixedEmail (Password "")
+
+    assert $ all (\case
+                    Left EmailTaken -> True
                     _ -> False) results
 
 registerSuccessIfUserNotExists :: Storage m => IOAdapter m -> String -> String -> Property
@@ -66,8 +90,11 @@ spec = do
         
     describe "Registration" $ do 
         describe "failed if user already exists" $
-            subsequentRegisterShouldFailAfterFirstTime `worksIn` dbs
+            usernameUniqueness `worksIn` dbs
         
+        describe "failed if email has been taken" $ 
+            emailUniqueness `worksIn` dbs
+
         describe "success with specified data if user does not exist" $
             registerSuccessIfUserNotExists `worksIn` dbs
 
