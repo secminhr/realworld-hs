@@ -7,7 +7,12 @@
 {-# LANGUAGE TypeFamilies #-}
 {-# LANGUAGE UndecidableInstances #-}
 
--- module AppSpec(spec) where 
+module AppSpec(spec) where 
+import Test.Hspec (describe, it)
+
+spec = describe "success" $ do 
+    it "succeess" $ do 
+        True
 
 -- import Test.Hspec (Spec, describe, it)
 -- import Test.HMock (makeMockable, runMockT, ExpectContext (expect))

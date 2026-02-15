@@ -4,7 +4,7 @@ module StorageSpec (spec) where
 import Test.Hspec (Spec, describe, runIO, HasCallStack)
 
 import Storage
-import User (Username(Username), Email (Email))
+import User (Username(Username), Email (Email), User (User))
 import Data.Either (isRight)
 import Test.QuickCheck.Monadic (monadicIO, assert, run, pre)
 import Test.QuickCheck (Property, Positive (Positive), Testable)
@@ -14,8 +14,9 @@ import Data.IORef (readIORef, writeIORef, newIORef)
 import Control.Applicative (Alternative(empty))
 import Control.Monad (replicateM)
 import PersistentStorage (Persistent (Persistent), migrateAll, PersistentUser)
-import Database.Persist.Sqlite (runMigration, runSqlPersistM, wrapConnection, PersistQueryWrite (deleteWhere), Filter)
+import Database.Persist.Sqlite (runMigration, runSqlPersistM, wrapConnection, PersistQueryWrite (deleteWhere), Filter, runMigrationQuiet)
 import Database.Sqlite (open)
+import Data.Maybe (isNothing)
 
 type IOAdapter m = (forall a. m a -> IO a, m ())
 
@@ -42,6 +43,22 @@ subsequentRegisterShouldFailAfterFirstTime (ioRunner, reset) username (Positive 
                     Left UserExists -> True 
                     _ -> False) results
 
+registerSuccessIfUserNotExists :: Storage m => IOAdapter m -> String -> String -> Property
+registerSuccessIfUserNotExists (ioRunner, reset) username email = let runner = run . ioRunner in monadicIO $ do
+    runner reset
+
+    let name = Username username
+    let mail = Email email
+
+    exists <- runner $ userExists name
+    pre $ not exists
+
+    registerUser <- runner $ addUser name mail (Password "")
+    case registerUser of 
+        Left _ -> assert False 
+        Right (User retEmail retName retBio retImg) -> assert $ 
+            retEmail == mail && retName == name && retBio == "" && isNothing retImg
+
 spec :: Spec
 spec = do
     describe "User exists after register successful" $ do 
@@ -58,6 +75,13 @@ spec = do
 
             tempPersistentProp "works in Persistent"
                 subsequentRegisterShouldFailAfterFirstTime
+        
+        describe "success with specified data if user does not exist" $ do 
+            inMemProp "works in InMem"
+                registerSuccessIfUserNotExists
+            
+            tempPersistentProp "works in Persistent"
+                registerSuccessIfUserNotExists
 
 
 inMemProp :: (HasCallStack, Testable prop) => String -> (IOAdapter InMem -> prop) -> Spec
@@ -80,5 +104,5 @@ tempPersistentProp name p = do
     where 
         persistentTransform backend (Persistent action) = runSqlPersistM action backend
         resetPersistent = Persistent $ do
-            runMigration migrateAll
+            runMigrationQuiet migrateAll
             deleteWhere ([] :: [Filter PersistentUser])
