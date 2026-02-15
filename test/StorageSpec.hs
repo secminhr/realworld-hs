@@ -18,10 +18,10 @@ import Database.Persist.Sqlite (runMigration, runSqlPersistM, wrapConnection, Pe
 import Database.Sqlite (open)
 import Data.Maybe (isNothing)
 
-type IOAdapter m = (forall a. m a -> IO a, m ())
+type IOAdapter m = Storage m => (forall a. m a -> IO a, m ())
 
 -- monadicIO is chosen here since we think db will be in IO, use monadicIO saves some time (maybe?)
-userExistsAfterRegisterSuccessful :: (Storage m) => IOAdapter m -> String -> Property
+userExistsAfterRegisterSuccessful :: Storage m => IOAdapter m -> String -> Property
 userExistsAfterRegisterSuccessful (ioRunner, reset) username = let runner = run . ioRunner in monadicIO $ do
     runner reset
 
@@ -61,33 +61,29 @@ registerSuccessIfUserNotExists (ioRunner, reset) username email = let runner = r
 
 spec :: Spec
 spec = do
-    describe "User exists after register successful" $ do 
-        inMemProp "works in InMem"
-            userExistsAfterRegisterSuccessful
-
-        tempPersistentProp "works in Persistent"
-            userExistsAfterRegisterSuccessful
-
-    describe "Registration" $ do 
-        describe "failed if user already exists" $ do 
-            inMemProp "works in InMem"
-                subsequentRegisterShouldFailAfterFirstTime
-
-            tempPersistentProp "works in Persistent"
-                subsequentRegisterShouldFailAfterFirstTime
+    describe "User exists after register successful" $
+        userExistsAfterRegisterSuccessful `worksIn` dbs 
         
-        describe "success with specified data if user does not exist" $ do 
-            inMemProp "works in InMem"
-                registerSuccessIfUserNotExists
-            
-            tempPersistentProp "works in Persistent"
-                registerSuccessIfUserNotExists
+    describe "Registration" $ do 
+        describe "failed if user already exists" $
+            subsequentRegisterShouldFailAfterFirstTime `worksIn` dbs
+        
+        describe "success with specified data if user does not exist" $
+            registerSuccessIfUserNotExists `worksIn` dbs
 
+dbs :: [(HasCallStack, Testable prop) => (forall m. Storage m => IOAdapter m -> prop) -> Spec]
+dbs = [inMemProp, tempPersistentProp]
 
-inMemProp :: (HasCallStack, Testable prop) => String -> (IOAdapter InMem -> prop) -> Spec
-inMemProp name p = do 
+worksIn :: Testable p =>
+    (forall m. Storage m => IOAdapter m -> p) -> 
+    [(HasCallStack, Testable p) => (forall m. Storage m => IOAdapter m -> p) -> Spec] -> 
+    Spec
+worksIn p = mapM_ (\db -> db p)
+
+inMemProp :: (HasCallStack, Testable prop) => (forall m. Storage m => IOAdapter m -> prop) -> Spec
+inMemProp p = do 
     ref <- runIO $ newIORef empty
-    prop name $ p (inMemTransform ref, resetMem)
+    prop "works in InMem" $ p (inMemTransform ref, resetMem)
     where 
         inMemTransform ioref (InMem s) = do 
             current <- readIORef ioref
@@ -96,11 +92,11 @@ inMemProp name p = do
             return ret
         resetMem = InMem (put [])
 
-tempPersistentProp :: (HasCallStack, Testable prop) => String -> (IOAdapter Persistent -> prop) -> Spec
-tempPersistentProp name p = do 
+tempPersistentProp :: (HasCallStack, Testable prop) => (forall m. Storage m => IOAdapter m -> prop) -> Spec
+tempPersistentProp p = do 
     conn <- runIO $ open ":memory:"
     backend <- runIO $ wrapConnection conn (\_ _ _ _ -> return ())
-    prop name $ p (persistentTransform backend, resetPersistent)
+    prop "works in tempPersistent" $ p (persistentTransform backend, resetPersistent)
     where 
         persistentTransform backend (Persistent action) = runSqlPersistM action backend
         resetPersistent = Persistent $ do
