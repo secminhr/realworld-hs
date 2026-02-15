@@ -72,7 +72,7 @@ spec = do
             registerSuccessIfUserNotExists `worksIn` dbs
 
 dbs :: [(HasCallStack, Testable prop) => (forall m. Storage m => IOAdapter m -> prop) -> Spec]
-dbs = [inMemProp, tempPersistentProp]
+dbs = [inMem, tempPersistent]
 
 worksIn :: Testable p =>
     (forall m. Storage m => IOAdapter m -> p) -> 
@@ -80,8 +80,8 @@ worksIn :: Testable p =>
     Spec
 worksIn p = mapM_ (\db -> db p)
 
-inMemProp :: (HasCallStack, Testable prop) => (forall m. Storage m => IOAdapter m -> prop) -> Spec
-inMemProp p = do 
+inMem :: (HasCallStack, Testable prop) => (forall m. Storage m => IOAdapter m -> prop) -> Spec
+inMem p = do 
     ref <- runIO $ newIORef empty
     prop "works in InMem" $ p (inMemTransform ref, resetMem)
     where 
@@ -92,8 +92,8 @@ inMemProp p = do
             return ret
         resetMem = InMem (put [])
 
-tempPersistentProp :: (HasCallStack, Testable prop) => (forall m. Storage m => IOAdapter m -> prop) -> Spec
-tempPersistentProp p = do 
+tempPersistent :: (HasCallStack, Testable prop) => (forall m. Storage m => IOAdapter m -> prop) -> Spec
+tempPersistent p = do 
     conn <- runIO $ open ":memory:"
     backend <- runIO $ wrapConnection conn (\_ _ _ _ -> return ())
     prop "works in tempPersistent" $ p (persistentTransform backend, resetPersistent)
